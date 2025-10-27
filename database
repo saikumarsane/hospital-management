@@ -1,0 +1,435 @@
+import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.util.ArrayList;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+// Doctor Class
+class Doctor implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private int id;
+    private String name;
+    private String qualification;
+    private String specialization;
+
+    public Doctor(int id, String name, String qualification, String specialization) {
+        this.id = id;
+        this.name = name;
+        this.qualification = qualification;
+        this.specialization = specialization;
+    }
+
+    public int getId() { return id; }
+    public String getName() { return name; }
+    public String getQualification() { return qualification; }
+    public String getSpecialization() { return specialization; }
+
+    public void setName(String name) { this.name = name; }
+    public void setQualification(String qualification) { this.qualification = qualification; }
+    public void setSpecialization(String specialization) { this.specialization = specialization; }
+
+    @Override
+    public String toString() { return name + " (" + qualification + ")"; }
+}
+
+// Patient Class
+class Patient implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private static int counter = 100;
+    private String id;
+    private String name;
+    private int age;
+    private String gender;
+    private String department;
+
+    public Patient(String name, int age, String gender, String department) {
+        this.id = "P" + (++counter);
+        this.name = name;
+        this.age = age;
+        this.gender = gender;
+        this.department = department;
+    }
+
+    public String getId() { return id; }
+    public String getName() { return name; }
+    public int getAge() { return age; }
+    public String getGender() { return gender; }
+    public String getDepartment() { return department; }
+
+    @Override
+    public String toString() {
+        return "Patient[ID=" + id + ", Name=" + name + ", Age=" + age + ", Gender=" + gender + ", Department=" + department + "]";
+    }
+}
+
+// Appointment Class
+class Appointment implements Serializable {
+    private static final long serialVersionUID = 1L;
+    private Patient patient;
+    private Doctor doctor;
+    private String dateTime;
+
+    public Appointment(Patient patient, Doctor doctor, String dateTime) {
+        this.patient = patient;
+        this.doctor = doctor;
+        this.dateTime = dateTime;
+    }
+
+    public Patient getPatient() { return patient; }
+    public Doctor getDoctor() { return doctor; }
+    public String getDateTime() { return dateTime; }
+
+    @Override
+    public String toString() {
+        return "Appointment: " + patient.getName() + " with " + doctor.getName() + " (" + doctor.getSpecialization() + ") at " + dateTime;
+    }
+}
+
+// Main GUI
+public class HospitalSystemGUI extends JFrame {
+
+    private JTextField nameField, ageField, searchField;
+    private JComboBox<String> genderCombo, departmentCombo;
+    private JTable doctorTable;
+    private DefaultTableModel doctorTableModel;
+    private JTextArea outputArea;
+
+    private ArrayList<Doctor> doctorsList = new ArrayList<>();
+    private ArrayList<Patient> patientsList = new ArrayList<>();
+    private ArrayList<Appointment> appointmentsList = new ArrayList<>();
+
+    private String[] departments = {
+            "Select Department",
+            "General Medicine",
+            "General Surgery",
+            "Cardiology",
+            "Dermatology",
+            "Neurology",
+            "Gynecology & Obstetrics",
+            "Orthopedics",
+            "Pediatrics",
+            "Psychiatry"
+    };
+
+    private final String doctorFile = "doctors.dat";
+    private final String patientFile = "patients.dat";
+    private final String appointmentFile = "appointments.dat";
+
+    public HospitalSystemGUI() {
+        setTitle("Hospital Management System");
+        setSize(1200, 750);
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setLayout(new BorderLayout());
+
+        loadData();
+
+        // Patient Registration Panel
+        JPanel inputPanel = new JPanel(new GridLayout(5, 2, 10, 10));
+        inputPanel.setBorder(BorderFactory.createTitledBorder("Patient Registration"));
+        nameField = new JTextField();
+        ageField = new JTextField();
+        genderCombo = new JComboBox<>(new String[]{"Male", "Female", "Other"});
+        departmentCombo = new JComboBox<>(departments);
+
+        inputPanel.add(new JLabel("Patient Name:"));
+        inputPanel.add(nameField);
+        inputPanel.add(new JLabel("Age:"));
+        inputPanel.add(ageField);
+        inputPanel.add(new JLabel("Gender:"));
+        inputPanel.add(genderCombo);
+        inputPanel.add(new JLabel("Department:"));
+        inputPanel.add(departmentCombo);
+
+        JButton registerBtn = new JButton("Register Patient");
+        inputPanel.add(registerBtn);
+
+        add(inputPanel, BorderLayout.NORTH);
+
+        // Doctor Table
+        doctorTableModel = new DefaultTableModel(new Object[]{"ID", "Name", "Qualification", "Department"}, 0);
+        doctorTable = new JTable(doctorTableModel);
+        refreshDoctorTable();
+
+        JPanel doctorBtnPanel = new JPanel();
+        JButton addDoctorBtn = new JButton("Add Doctor");
+        JButton editDoctorBtn = new JButton("Edit Doctor");
+        JButton deleteDoctorBtn = new JButton("Delete Doctor");
+        JButton bookAppointmentBtn = new JButton("Book Appointment");
+        JButton generateReportBtn = new JButton("Generate Excel Reports");
+
+        doctorBtnPanel.add(addDoctorBtn);
+        doctorBtnPanel.add(editDoctorBtn);
+        doctorBtnPanel.add(deleteDoctorBtn);
+        doctorBtnPanel.add(bookAppointmentBtn);
+        doctorBtnPanel.add(generateReportBtn);
+
+        JPanel centerPanel = new JPanel(new BorderLayout());
+        centerPanel.add(new JScrollPane(doctorTable), BorderLayout.CENTER);
+        centerPanel.add(doctorBtnPanel, BorderLayout.SOUTH);
+
+        add(centerPanel, BorderLayout.CENTER);
+
+        // Search & Output Panel
+        JPanel southPanel = new JPanel(new BorderLayout());
+        searchField = new JTextField();
+        searchField.setBorder(BorderFactory.createTitledBorder("Search Appointments by Patient, Doctor, or Department"));
+        southPanel.add(searchField, BorderLayout.NORTH);
+
+        outputArea = new JTextArea(12, 50);
+        outputArea.setEditable(false);
+        outputArea.setBorder(BorderFactory.createTitledBorder("Patient & Doctor Details / Appointments"));
+        southPanel.add(new JScrollPane(outputArea), BorderLayout.CENTER);
+
+        add(southPanel, BorderLayout.SOUTH);
+
+        // Button Actions
+        registerBtn.addActionListener(e -> registerPatient());
+        addDoctorBtn.addActionListener(e -> addDoctor());
+        editDoctorBtn.addActionListener(e -> editDoctor());
+        deleteDoctorBtn.addActionListener(e -> deleteDoctor());
+        bookAppointmentBtn.addActionListener(e -> bookAppointment());
+        generateReportBtn.addActionListener(e -> generateReports());
+
+        // Search functionality
+        searchField.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyReleased(KeyEvent e) {
+                filterAppointments(searchField.getText().trim());
+            }
+        });
+
+        // Save data on close
+        addWindowListener(new WindowAdapter() {
+            public void windowClosing(WindowEvent e) {
+                saveData();
+            }
+        });
+    }
+
+    private void registerPatient() {
+        try {
+            String name = nameField.getText().trim();
+            int age = Integer.parseInt(ageField.getText().trim());
+            String gender = (String) genderCombo.getSelectedItem();
+            String department = (String) departmentCombo.getSelectedItem();
+
+            if (name.isEmpty() || age <= 0 || department.equals("Select Department")) {
+                JOptionPane.showMessageDialog(null, "Please enter valid patient details.");
+                return;
+            }
+
+            Patient p = new Patient(name, age, gender, department);
+            patientsList.add(p);
+            outputArea.setText("Patient Registered:\n" + p + "\n\nAvailable Doctors in " + department + ":\n");
+
+            for (Doctor d : doctorsList) {
+                if (d.getSpecialization().equals(department)) {
+                    outputArea.append(d + "\n");
+                }
+            }
+
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(null, "Invalid Age entered!");
+        }
+    }
+
+    private void refreshDoctorTable() {
+        doctorTableModel.setRowCount(0);
+        for (Doctor d : doctorsList) {
+            doctorTableModel.addRow(new Object[]{d.getId(), d.getName(), d.getQualification(), d.getSpecialization()});
+        }
+    }
+
+    private void addDoctor() {
+        try {
+            String name = JOptionPane.showInputDialog("Enter Doctor Name:");
+            String qualification = JOptionPane.showInputDialog("Enter Qualification:");
+            String specialization = (String) JOptionPane.showInputDialog(null, "Select Department:",
+                    "Doctor Department", JOptionPane.QUESTION_MESSAGE, null, departments, departments[0]);
+
+            if (name != null && !name.isEmpty() && qualification != null && !qualification.isEmpty()
+                    && specialization != null && !specialization.equals("Select Department")) {
+                int newId = doctorsList.size() + 101;
+                Doctor d = new Doctor(newId, name, qualification, specialization);
+                doctorsList.add(d);
+                refreshDoctorTable();
+            } else JOptionPane.showMessageDialog(null, "Invalid input!");
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(null, "Error adding doctor.");
+        }
+    }
+
+    private void editDoctor() {
+        int row = doctorTable.getSelectedRow();
+        if (row >= 0) {
+            Doctor d = doctorsList.get(row);
+            String newName = JOptionPane.showInputDialog("Enter new name:", d.getName());
+            String newQualification = JOptionPane.showInputDialog("Enter new qualification:", d.getQualification());
+            String newSpecialization = (String) JOptionPane.showInputDialog(null, "Select Department:",
+                    "Edit Department", JOptionPane.QUESTION_MESSAGE, null, departments, d.getSpecialization());
+
+            if (newName != null && !newName.isEmpty() && newQualification != null && !newQualification.isEmpty()
+                    && newSpecialization != null && !newSpecialization.equals("Select Department")) {
+                d.setName(newName);
+                d.setQualification(newQualification);
+                d.setSpecialization(newSpecialization);
+                refreshDoctorTable();
+            }
+        } else JOptionPane.showMessageDialog(null, "Select a doctor to edit.");
+    }
+
+    private void deleteDoctor() {
+        int row = doctorTable.getSelectedRow();
+        if (row >= 0) {
+            int confirm = JOptionPane.showConfirmDialog(null, "Are you sure you want to delete this doctor?", "Confirm Delete", JOptionPane.YES_NO_OPTION);
+            if (confirm == JOptionPane.YES_OPTION) {
+                doctorsList.remove(row);
+                refreshDoctorTable();
+            }
+        } else JOptionPane.showMessageDialog(null, "Select a doctor to delete.");
+    }
+
+    private void bookAppointment() {
+        if (patientsList.isEmpty()) {
+            JOptionPane.showMessageDialog(null, "No patients registered! Register a patient first.");
+            return;
+        }
+        int doctorRow = doctorTable.getSelectedRow();
+        if (doctorRow < 0) {
+            JOptionPane.showMessageDialog(null, "Select a doctor from the table first.");
+            return;
+        }
+
+        Doctor selectedDoctor = doctorsList.get(doctorRow);
+        String[] patientNames = new String[patientsList.size()];
+        for (int i = 0; i < patientsList.size(); i++) patientNames[i] = patientsList.get(i).getName();
+
+        String patientName = (String) JOptionPane.showInputDialog(null, "Select Patient:",
+                "Appointment", JOptionPane.QUESTION_MESSAGE, null, patientNames, patientNames[0]);
+        if (patientName == null) return;
+
+        String dateTime = JOptionPane.showInputDialog("Enter Appointment Date & Time (e.g., 10-09-2025 10:30AM):");
+        if (dateTime == null || dateTime.isEmpty()) return;
+
+        Patient selectedPatient = null;
+        for (Patient p : patientsList) {
+            if (p.getName().equals(patientName)) {
+                selectedPatient = p;
+                break;
+            }
+        }
+
+        Appointment app = new Appointment(selectedPatient, selectedDoctor, dateTime);
+        appointmentsList.add(app);
+
+        outputArea.append("\n\n" + app);
+    }
+
+    private void filterAppointments(String keyword) {
+        outputArea.setText("");
+        for (Appointment app : appointmentsList) {
+            if (app.getPatient().getName().toLowerCase().contains(keyword.toLowerCase()) ||
+                app.getDoctor().getName().toLowerCase().contains(keyword.toLowerCase()) ||
+                app.getDoctor().getSpecialization().toLowerCase().contains(keyword.toLowerCase())) {
+                outputArea.append(app + "\n");
+            }
+        }
+    }
+
+    // File persistence
+    private void loadData() {
+        doctorsList = loadList(doctorFile);
+        if (doctorsList.isEmpty()) {
+            // Add default doctors
+            doctorsList.add(new Doctor(101, "Dr. Mehta", "MBBS, MD", "General Medicine"));
+            doctorsList.add(new Doctor(102, "Dr. Sharma", "MBBS, DM (Cardiology)", "Cardiology"));
+            doctorsList.add(new Doctor(103, "Dr. Gupta", "MBBS, MD (Dermatology)", "Dermatology"));
+            doctorsList.add(new Doctor(104, "Dr. Iyer", "MBBS, MS (Ortho)", "Orthopedics"));
+            doctorsList.add(new Doctor(105, "Dr. Reddy", "MBBS, MS (Surgery)", "General Surgery"));
+            doctorsList.add(new Doctor(106, "Dr. Kapoor", "MBBS, MD (Pediatrics)", "Pediatrics"));
+            doctorsList.add(new Doctor(107, "Dr. Singh", "MBBS, MS (Gynecology)", "Gynecology & Obstetrics"));
+            doctorsList.add(new Doctor(108, "Dr. Banerjee", "MBBS, MD (Psychiatry)", "Psychiatry"));
+            doctorsList.add(new Doctor(109, "Dr. Nair", "MBBS, DM (Neurology)", "Neurology"));
+        }
+        patientsList = loadList(patientFile);
+        appointmentsList = loadList(appointmentFile);
+    }
+
+    private void saveData() {
+        saveList(doctorsList, doctorFile);
+        saveList(patientsList, patientFile);
+        saveList(appointmentsList, appointmentFile);
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> ArrayList<T> loadList(String filename) {
+        ArrayList<T> list = new ArrayList<>();
+        try (ObjectInputStream ois = new ObjectInputStream(new FileInputStream(filename))) {
+            list = (ArrayList<T>) ois.readObject();
+        } catch (Exception e) {}
+        return list;
+    }
+
+    private <T> void saveList(ArrayList<T> list, String filename) {
+        try (ObjectOutputStream oos = new ObjectOutputStream(new FileOutputStream(filename))) {
+            oos.writeObject(list);
+        } catch (Exception e) { e.printStackTrace(); }
+    }
+
+    // Generate Excel Reports
+    private void generateReports() {
+        try {
+            generateExcelReport("Doctors_Report.xlsx", new String[]{"ID", "Name", "Qualification", "Department"}, doctorsList);
+            generateExcelReport("Patients_Report.xlsx", new String[]{"ID", "Name", "Age", "Gender", "Department"}, patientsList);
+            generateExcelReport("Appointments_Report.xlsx", new String[]{"Patient Name", "Doctor Name", "Department", "Date & Time"}, appointmentsList);
+            JOptionPane.showMessageDialog(null, "Excel reports generated successfully!");
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(null, "Error generating reports: " + e.getMessage());
+        }
+    }
+
+    private void generateExcelReport(String fileName, String[] headers, ArrayList<?> dataList) throws Exception {
+        Workbook workbook = new XSSFWorkbook();
+        Sheet sheet = workbook.createSheet("Report");
+
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) headerRow.createCell(i).setCellValue(headers[i]);
+
+        int rowNum = 1;
+        for (Object obj : dataList) {
+            Row row = sheet.createRow(rowNum++);
+            if (obj instanceof Doctor) {
+                Doctor d = (Doctor) obj;
+                row.createCell(0).setCellValue(d.getId());
+                row.createCell(1).setCellValue(d.getName());
+                row.createCell(2).setCellValue(d.getQualification());
+                row.createCell(3).setCellValue(d.getSpecialization());
+            } else if (obj instanceof Patient) {
+                Patient p = (Patient) obj;
+                row.createCell(0).setCellValue(p.getId());
+                row.createCell(1).setCellValue(p.getName());
+                row.createCell(2).setCellValue(p.getAge());
+                row.createCell(3).setCellValue(p.getGender());
+                row.createCell(4).setCellValue(p.getDepartment());
+            } else if (obj instanceof Appointment) {
+                Appointment a = (Appointment) obj;
+                row.createCell(0).setCellValue(a.getPatient().getName());
+                row.createCell(1).setCellValue(a.getDoctor().getName());
+                row.createCell(2).setCellValue(a.getDoctor().getSpecialization());
+                row.createCell(3).setCellValue(a.getDateTime());
+            }
+        }
+
+        FileOutputStream fileOut = new FileOutputStream(fileName);
+        workbook.write(fileOut);
+        workbook.close();
+        fileOut.close();
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> new HospitalSystemGUI().setVisible(true));
+    }
+}
